@@ -1,3 +1,4 @@
+import { mountCharts } from "./charts.js";
 import { loadManagement } from "./management.js";
 import { transactionHistory } from "./transactions.js";
 import { loadInventory } from "./products.js";
@@ -626,7 +627,7 @@ async function users() {
 // FINANCIAL REPORTS
 // ==========================================
 
-async function reports(yearly) {
+async function reports(yearly, chartRows) {
 
     const records = await fetchReport(
         yearly
@@ -637,6 +638,8 @@ async function reports(yearly) {
             ? "report_year"
             : "report_month"
     );
+
+    chartRows.push(...records);
 
     const sum = field => records.reduce(
         (total, r) => total + Number(r[field]),
@@ -769,7 +772,8 @@ export async function loadScreenData(index, profile) {
     return;
 }
 
-let output = "";
+const chartRows = [];
+        let output = "";
 
         switch (index) {
 
@@ -798,7 +802,7 @@ let output = "";
                 break;
 
             case 6:
-                output = await reports(false);
+                output = await reports(false, chartRows);
                 break;
 
             case 7:
@@ -806,7 +810,7 @@ let output = "";
                 break;
 
             case 9:
-                output = await reports(true);
+                output = await reports(true, chartRows);
                 break;
 
             case 10:
@@ -817,6 +821,8 @@ let output = "";
 
         if (content.isConnected) {
             content.innerHTML = output;
+
+            await mountCharts(content, index, profile, chartRows);
         }
 
     } catch (error) {
