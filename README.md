@@ -1,12 +1,28 @@
 # DukaanOS
 
+![HTML5](docs/badges/html.svg) ![CSS3](docs/badges/css.svg) ![JavaScript](docs/badges/javascript.svg) ![Vite](docs/badges/vite.svg) ![Supabase](docs/badges/supabase.svg) ![PostgreSQL](docs/badges/postgresql.svg) ![Chart.js](docs/badges/chartjs.svg) ![TypeScript](docs/badges/typescript.svg) ![Deno](docs/badges/deno.svg)
+
 [Live application](https://mehrabaly.github.io/DukaanOS/) · [Interactive prototype](https://mehrabaly.github.io/DukaanOS-Prototype/) · [Prototype source](https://github.com/mehrabaly/DukaanOS-Prototype) · [Commit history](https://github.com/mehrabaly/DukaanOS/commits/main/) · [Deployments](https://github.com/mehrabaly/DukaanOS/actions)
 
 DukaanOS helps small retail shops track stock, record sales and purchases, and see how much they earn after product costs and operating expenses. A sale updates inventory and financial reports from the same transaction, so staff enter it once.
 
 **Exploring the project?** The prototype uses sample records. The live application requires an active account and saves changes to the shop database. Use a separate test shop for the exercises below.
 
-[Features](#features) · [Architecture](#architecture) · [Local setup](#local-setup) · [Testing](#testing) · [Project history](#project-history)
+[Screenshots](#screenshots) · [Features](#features) · [Architecture](#architecture) · [Local setup](#local-setup) · [Testing](#testing) · [Project history](#project-history)
+
+## Screenshots
+
+**Live dashboard · Seven-day financial performance**
+
+![DukaanOS dashboard chart showing sales revenue, expenses, gross profit and a net loss on 20 December](docs/screenshots/live-chart.webp)
+
+**Interactive prototype · Sample shop data**
+
+The three original designs below use sample figures. Select a screenshot to open it at full size.
+
+| Dashboard | Products & Inventory | Reports |
+|:---:|:---:|:---:|
+| [![Dashboard with daily sales, low stock and recent transactions](docs/screenshots/dashboard.png)](docs/screenshots/dashboard.png) | [![Product table showing stock quantities, minimum levels and actions](docs/screenshots/inventory.png)](docs/screenshots/inventory.png) | [![Reports with sales and profit charts](docs/screenshots/reports.png)](docs/screenshots/reports.png) |
 
 ## Features
 
@@ -158,6 +174,25 @@ The build writes production assets to `dist/`. GitHub Actions builds and publish
 
 ## Testing
 
+### Database results · 20 December 2026
+
+**19 of 19 consistency checks passed with zero violations** in the DukaanOS Supabase production database. These checks were read-only. No records or permissions changed.
+
+| Area | Checks passed | Coverage |
+|---|---:|---|
+| Inventory | 7/7 | Stock, thresholds, prices, low-stock flags, duplicate SKUs and product names across 2 products |
+| Sales and purchases | 5/5 | 3 sales, 3 sale items and 1 purchase item |
+| Expenses | 1/1 | Amount on 1 recorded expense |
+| Profiles and row-level security | 3/3 | Roles and active ownership across 2 profiles, plus RLS enabled on all 10 public tables |
+| Financial reporting | 3/3 | 1 daily, 1 monthly and 1 yearly report row |
+| **Total** | **19/19** | **0 violations** |
+
+The financial checks ran in a read-only transaction with a temporary owner context. Each report's revenue, cost of goods sold and expenses matched the underlying records. Net profit agreed with revenue less costs and expenses within Rs 0.01.
+
+This run covered a single reporting date. Multi-period reporting, concurrent transactions and end-to-end role permissions require separate tests.
+
+### Application test plan
+
 The following 40 cases specify expected behaviour. They are a repeatable test plan. Record the commit, browser, role, observed output and pass or fail result for each run. Mark unexecuted cases as pending.
 
 ### Reproducible transaction example
@@ -224,7 +259,18 @@ Use an isolated test project with no previous transactions. Set the minimum stoc
 <details>
 <summary><strong>Read-only database checks · 19 consistency rules</strong></summary>
 
-Run this query in the Supabase SQL editor for the test project using an authorised database administrator account. Each row reports a violation count. Zero means the query found no violations in the available data. Empty tables can also produce zero, so run the transaction example first.
+Use a trusted database session with read access to all source tables. The three financial views also require an active owner or administrator application context. An SQL editor session without that context can return zero report rows even when transactions exist.
+
+**Check coverage first.** Run this query in the same authorised context as the checks. If a view returns no rows for a populated test period, mark that check as unverified and review the session's permissions.
+
+```sql
+SELECT
+  (SELECT count(*) FROM public.daily_financial_reports) AS days,
+  (SELECT count(*) FROM public.monthly_financial_reports) AS months,
+  (SELECT count(*) FROM public.yearly_financial_reports) AS years;
+```
+
+Each row reports a violation count. Zero means the query found no violations in the available data. Empty tables can also produce zero, so run the transaction example first.
 
 ```sql
 WITH checks (rule, violations) AS (
@@ -281,6 +327,7 @@ The prototype and implementation have separate repositories so the original mock
 | [fab9f9e](https://github.com/mehrabaly/DukaanOS/commit/fab9f9e) | Expenses and suppliers |
 | [e41250e](https://github.com/mehrabaly/DukaanOS/commit/e41250e) | Interactive financial charts |
 | [674c5a5](https://github.com/mehrabaly/DukaanOS/commit/674c5a5) | Team management and Edge Function |
+| [bacc5e9](https://github.com/mehrabaly/DukaanOS/commit/bacc5e9) | Project documentation and testing plan |
 
 ## Team
 
