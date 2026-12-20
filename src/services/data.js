@@ -1,3 +1,4 @@
+import { transactionHistory } from "./transactions.js";
 import { loadInventory } from "./products.js";
 import { supabase } from "./supabase.js";
 
@@ -775,11 +776,11 @@ export async function loadScreenData(index, profile) {
                 break;
 
             case 2:
-                output = await transactions(true);
+                output = await transactionHistory(true);
                 break;
 
             case 3:
-                output = await transactions(false);
+                output = await transactionHistory(false);
                 break;
 
             case 4:

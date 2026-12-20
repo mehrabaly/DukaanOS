@@ -1,8 +1,9 @@
+import { openTransactionForm } from "../src/services/transactions.js";
 import { openProductForm } from "../src/services/products.js";
 import { loadScreenData } from "../src/services/data.js";
 
 // ==========================================
-// DUKAANOS — APPLICATION CONTROLLER
+// DUKAANOS â€” APPLICATION CONTROLLER
 // ==========================================
 
 import { supabase } from "../src/services/supabase.js";
@@ -178,7 +179,7 @@ function showLogin(message = "") {
 
     history.replaceState(null, "", "#login");
 
-    document.title = "Login · DukaanOS";
+    document.title = "Login Â· DukaanOS";
 
     const template = document.querySelector("#view-8");
 
@@ -529,7 +530,7 @@ function showPage() {
 
     if (!template) return;
 
-    document.title = titles[index] + " · DukaanOS";
+    document.title = titles[index] + " Â· DukaanOS";
 
     app.replaceChildren(
         template.content.cloneNode(true)
@@ -635,7 +636,7 @@ function applyRolePermissions(index) {
 // ADD AND EDIT FORMS
 // ==========================================
 
-function edit(type, key) {
+function edit(type, key) { if (type === 2 || type === 3) { if (currentUser && hasPermission(type)) openTransactionForm(type, currentProfile); return; }
 
     if (type === 1) {
 
