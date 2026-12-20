@@ -1,3 +1,4 @@
+import { loadUsers } from "./users.js";
 import { mountCharts } from "./charts.js";
 import { loadManagement } from "./management.js";
 import { transactionHistory } from "./transactions.js";
@@ -772,7 +773,14 @@ export async function loadScreenData(index, profile) {
     return;
 }
 
-const chartRows = [];
+if (index === 7) {
+
+            await loadUsers(content, profile);
+
+            return;
+        }
+
+        const chartRows = [];
         let output = "";
 
         switch (index) {
