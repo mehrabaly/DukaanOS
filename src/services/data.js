@@ -1,3 +1,4 @@
+import { loadManagement } from "./management.js";
 import { transactionHistory } from "./transactions.js";
 import { loadInventory } from "./products.js";
 import { supabase } from "./supabase.js";
@@ -763,7 +764,12 @@ export async function loadScreenData(index, profile) {
             return;
         }
 
-        let output = "";
+        if (index === 4 || index === 5) {
+    await loadManagement(content, profile, index);
+    return;
+}
+
+let output = "";
 
         switch (index) {
 
