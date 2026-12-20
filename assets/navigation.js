@@ -1,12 +1,28 @@
+import { openProductForm } from "../src/services/products.js";
+import { loadScreenData } from "../src/services/data.js";
+
 // ==========================================
-// DUKAANOS — THEME MANAGEMENT
+// DUKAANOS — APPLICATION CONTROLLER
+// ==========================================
+
+import { supabase } from "../src/services/supabase.js";
+
+const app = document.querySelector("#app");
+
+const modal = document.querySelector("#box");
+
+let currentUser = null;
+let currentProfile = null;
+let authVersion = 0;
+
+
+// ==========================================
+// THEME MANAGEMENT
 // ==========================================
 
 const themeKey = "dukaanos.theme";
 
 let theme = "dark";
-
-// Retrieve the user's saved theme
 
 try {
     if (localStorage.getItem(themeKey) === "light") {
@@ -18,8 +34,6 @@ try {
 
 document.documentElement.dataset.theme = theme;
 
-
-// Create the dark mode toggle
 
 function mountThemeSwitch() {
 
@@ -46,13 +60,9 @@ function mountThemeSwitch() {
         <span class="track" aria-hidden="true"></span>
     `;
 
-    toggle.addEventListener("click", function () {
+    toggle.addEventListener("click", () => {
 
-        if (theme === "dark") {
-            theme = "light";
-        } else {
-            theme = "dark";
-        }
+        theme = theme === "dark" ? "light" : "dark";
 
         document.documentElement.dataset.theme = theme;
 
@@ -61,13 +71,12 @@ function mountThemeSwitch() {
             String(theme === "dark")
         );
 
-        // Save theme preference
-
         try {
             localStorage.setItem(themeKey, theme);
         } catch {
-            console.log("Theme preference could not be saved.");
+            console.log("Unable to save theme preference.");
         }
+
     });
 
     host.prepend(toggle);
@@ -88,13 +97,13 @@ const titles = [
     "Reports",
     "User Management",
     "Login",
-    "Annual reports",
-    "Low stock"
+    "Annual Reports",
+    "Low Stock"
 ];
 
 
 // ==========================================
-// SCREEN ROUTES
+// APPLICATION ROUTES
 // ==========================================
 
 const routes = [
@@ -113,53 +122,425 @@ const routes = [
 
 
 // ==========================================
-// HTML ELEMENTS
+// ROLE-BASED SCREEN PERMISSIONS
 // ==========================================
 
-const app = document.querySelector("#app");
+const permissions = {
 
-const modal = document.querySelector("#box");
+    owner: [0, 1, 2, 3, 4, 5, 6, 7, 9, 10],
+
+    admin: [0, 1, 2, 3, 4, 5, 6, 7, 9, 10],
+
+    employee: [0, 1, 2, 3, 5, 10]
+
+};
+
+
+function hasPermission(index) {
+
+    if (!currentProfile || !currentProfile.is_active) {
+        return false;
+    }
+
+    return permissions[currentProfile.role]
+        ?.includes(index) ?? false;
+}
 
 
 // ==========================================
-// PAGE NAVIGATION
+// LOADING SCREEN
+// ==========================================
+
+function showLoading() {
+
+    app.innerHTML = `
+        <div class="login">
+            <article style="text-align:center;">
+                <h1>DukaanOS</h1>
+                <p>Loading your workspace...</p>
+            </article>
+        </div>
+    `;
+
+}
+
+
+// ==========================================
+// LOGIN SCREEN
+// ==========================================
+
+function showLogin(message = "") {
+
+    modal.close();
+
+    currentUser = null;
+    currentProfile = null;
+
+    history.replaceState(null, "", "#login");
+
+    document.title = "Login · DukaanOS";
+
+    const template = document.querySelector("#view-8");
+
+    app.replaceChildren(
+        template.content.cloneNode(true)
+    );
+
+    mountThemeSwitch();
+
+    const form = document.querySelector("#loginForm");
+
+    form.addEventListener("submit", handleLogin);
+
+    document.querySelector("#loginError").textContent =
+        message;
+
+}
+
+
+// ==========================================
+// LOAD USER PROFILE
+// ==========================================
+
+async function loadProfile(user) {
+
+    const { data, error } = await supabase
+        .from("profiles")
+        .select("id, full_name, role, is_active")
+        .eq("id", user.id)
+        .maybeSingle();
+
+    if (error) {
+
+        throw new Error(
+            "Unable to retrieve your account information."
+        );
+
+    }
+
+    if (!data) {
+
+        throw new Error(
+            "Your account has no authorised shop profile."
+        );
+
+    }
+
+    if (!data.is_active) {
+
+        throw new Error(
+            "Your account has been deactivated."
+        );
+
+    }
+
+    if (!Object.hasOwn(permissions, data.role)) {
+
+        throw new Error(
+            "Your account does not have a valid role."
+        );
+
+    }
+
+    return data;
+
+}
+
+
+// ==========================================
+// REAL SUPABASE LOGIN
+// ==========================================
+
+async function handleLogin(event) {
+
+    event.preventDefault();
+
+    const email = document.querySelector(
+        "#loginEmail"
+    ).value.trim();
+
+    const password = document.querySelector(
+        "#loginPassword"
+    ).value;
+
+    const button = document.querySelector("#loginButton");
+
+    const errorBox = document.querySelector("#loginError");
+
+    errorBox.textContent = "";
+
+    if (!email || !password) {
+
+        errorBox.textContent =
+            "Please enter your email and password.";
+
+        return;
+    }
+
+    button.disabled = true;
+    button.textContent = "Signing in...";
+
+    const version = ++authVersion;
+
+    try {
+
+        const { data, error } = await supabase.auth
+            .signInWithPassword({
+                email,
+                password
+            });
+
+        if (version !== authVersion) return;
+
+        if (error) {
+
+            if (error.code === "invalid_credentials") {
+
+                errorBox.textContent =
+                    "Incorrect email or password.";
+
+            } else if (error.code === "email_not_confirmed") {
+
+                errorBox.textContent =
+                    "Please confirm your email address.";
+
+            } else {
+
+                errorBox.textContent = error.message;
+
+            }
+
+            return;
+        }
+
+        const profile = await loadProfile(data.user);
+
+        if (version !== authVersion) return;
+
+        currentUser = data.user;
+        currentProfile = profile;
+
+        history.replaceState(null, "", "#dashboard");
+
+        showPage();
+
+    } catch (error) {
+
+        if (version !== authVersion) return;
+
+        const message = error.message ||
+            "Unable to sign in. Please try again.";
+
+        await supabase.auth.signOut({
+            scope: "local"
+        }).catch(() => {});
+
+        showLogin(message);
+
+    } finally {
+
+        button.disabled = false;
+        button.textContent = "Sign in";
+
+    }
+
+}
+
+
+// ==========================================
+// RESTORE EXISTING LOGIN SESSION
+// ==========================================
+
+async function restoreSession() {
+
+    const version = ++authVersion;
+
+    showLoading();
+
+    try {
+
+        const { data: sessionData, error: sessionError } =
+            await supabase.auth.getSession();
+
+        if (version !== authVersion) return;
+
+        if (sessionError || !sessionData.session) {
+
+            showLogin();
+            return;
+
+        }
+
+        const { data, error } =
+            await supabase.auth.getUser();
+
+        if (version !== authVersion) return;
+
+        if (error || !data.user) {
+
+            showLogin(
+                "Unable to verify your session. Please sign in."
+            );
+
+            return;
+        }
+
+        const profile = await loadProfile(data.user);
+
+        if (version !== authVersion) return;
+
+        currentUser = data.user;
+        currentProfile = profile;
+
+        if (!location.hash || location.hash === "#login") {
+
+            history.replaceState(null, "", "#dashboard");
+
+        }
+
+        showPage();
+
+    } catch (error) {
+
+        if (version !== authVersion) return;
+
+        showLogin(error.message);
+
+    }
+
+}
+
+
+// ==========================================
+// LOGOUT
+// ==========================================
+
+async function logout() {
+
+    ++authVersion;
+
+    modal.close();
+
+    currentUser = null;
+    currentProfile = null;
+
+    showLoading();
+
+    try {
+
+        const { error } = await supabase.auth.signOut({
+            scope: "local"
+        });
+
+        if (error) {
+
+            showLogin(
+                "Logout could not be confirmed. Please try again."
+            );
+
+            return;
+        }
+
+        showLogin();
+
+    } catch {
+
+        showLogin(
+            "Unable to confirm logout. Check your connection."
+        );
+
+    }
+
+}
+
+
+// ==========================================
+// NAVIGATION
 // ==========================================
 
 function go(index) {
 
     modal.close();
 
-    location.hash = routes[index];
+    if (index === 8) {
 
-    showPage();
+        logout();
+        return;
+
+    }
+
+    if (!currentUser || !currentProfile) {
+
+        showLogin();
+        return;
+
+    }
+
+    if (!hasPermission(index)) {
+
+        alert("You do not have permission to access this page.");
+
+        return;
+    }
+
+    if (location.hash === "#" + routes[index]) {
+
+        showPage();
+
+    } else {
+
+        location.hash = routes[index];
+
+    }
+
 }
 
 
-// Display the selected screen
+// ==========================================
+// DISPLAY APPLICATION SCREEN
+// ==========================================
 
 function showPage() {
 
     modal.close();
 
-    const index = routes.indexOf(
+    if (!currentUser || !currentProfile) {
+
+        showLogin();
+        return;
+
+    }
+
+    let index = routes.indexOf(
         location.hash.slice(1)
     );
 
-    const id = index < 0 ? 8 : index;
+    if (index < 0 || !hasPermission(index)) {
 
-    document.title = titles[id] + " · DukaanOS";
+        index = 0;
+
+        history.replaceState(null, "", "#dashboard");
+
+    }
 
     const template = document.querySelector(
-        "#view-" + id
+        "#view-" + index
     );
+
+    if (!template) return;
+
+    document.title = titles[index] + " · DukaanOS";
 
     app.replaceChildren(
         template.content.cloneNode(true)
     );
 
-    // Add theme switch to every screen
-
     mountThemeSwitch();
+
+    updateUserInterface();
+
+    applyRolePermissions(index);
+    loadScreenData(index, currentProfile);
 
     window.scrollTo(0, 0);
 
@@ -167,45 +548,86 @@ function showPage() {
         block: "nearest",
         inline: "nearest"
     });
+
 }
 
 
 // ==========================================
-// ALL SCREENS OVERVIEW
+// DISPLAY REAL USER INFORMATION
 // ==========================================
 
-function overview() {
+function updateUserInterface() {
 
-    modal.innerHTML = `
-        <div class="row">
+    if (!currentProfile) return;
 
-            <h2>DukaanOS · All screens</h2>
+    const nameElement = app.querySelector(
+        "header .row:last-child b"
+    );
 
-            <button onclick="boxClose()">
-                Close
-            </button>
+    const avatar = app.querySelector(".avatar");
 
-        </div>
+    if (nameElement) {
 
-        <div class="gallery">
+        nameElement.textContent = currentProfile.full_name;
 
-            ${[8, 0, 1, 2, 3, 4, 5, 6, 7]
-                .map((i, n) => `
+    }
 
-                    <button onclick="go(${i})">
+    if (avatar) {
 
-                        <small>0${n + 1}</small>
+        const initials = currentProfile.full_name
+            .trim()
+            .split(/\s+/)
+            .slice(0, 2)
+            .map(word => word.charAt(0))
+            .join("")
+            .toUpperCase();
 
-                        ${titles[i]}
+        avatar.textContent = initials;
 
-                    </button>
+    }
 
-                `).join("")}
+}
 
-        </div>
-    `;
 
-    modal.showModal();
+// ==========================================
+// APPLY ROLE PERMISSIONS
+// ==========================================
+
+function applyRolePermissions(index) {
+
+    const buttons = app.querySelectorAll(
+        "aside button[onclick]"
+    );
+
+    buttons.forEach(button => {
+
+        const action = button.getAttribute("onclick");
+
+        const match = action.match(/go\((\d+)\)/);
+
+        if (!match) return;
+
+        const pageIndex = Number(match[1]);
+
+        if (!hasPermission(pageIndex)) {
+
+            button.remove();
+
+        }
+
+    });
+
+    if (
+        currentProfile.role === "employee" &&
+        [1, 5, 10].includes(index)
+    ) {
+
+        app.querySelectorAll(
+            "button[onclick^='edit('], button[onclick^='previewOnly(']"
+        ).forEach(button => button.remove());
+
+    }
+
 }
 
 
@@ -215,6 +637,24 @@ function overview() {
 
 function edit(type, key) {
 
+    if (type === 1) {
+
+        openProductForm(key ?? null);
+
+        return;
+    }
+
+    if (!currentUser || !currentProfile) return;
+
+    if (!hasPermission(type)) return;
+
+    if (
+        currentProfile.role === "employee" &&
+        ![2, 3].includes(type)
+    ) {
+        return;
+    }
+
     const id = type + (
         key === undefined ? "" : "-" + key
     );
@@ -222,6 +662,8 @@ function edit(type, key) {
     const template = document.querySelector(
         "#form-" + id
     );
+
+    if (!template) return;
 
     modal.replaceChildren(
         template.content.cloneNode(true)
@@ -232,38 +674,39 @@ function edit(type, key) {
         event.preventDefault();
 
         previewOnly();
+
     };
 
     modal.showModal();
+
 }
 
 
 // ==========================================
-// MOCK-UP PREVIEW MESSAGE
+// PENDING BUSINESS FUNCTIONALITY
 // ==========================================
 
 function previewOnly() {
 
-    modal.innerHTML = `
+    if (!currentUser) return;
 
-        <h2>Design preview</h2>
+    modal.innerHTML = `
+        <h2>Feature under development</h2>
 
         <p>
-            Changes are disabled in this mock-up.
-            The sample records will stay the same.
+            Database operations for this feature
+            have not been implemented yet.
         </p>
 
         <button
             class="primary"
-            onclick="boxClose()"
-        >
+            onclick="boxClose()">
             Close
         </button>
     `;
 
-    if (!modal.open) {
-        modal.showModal();
-    }
+    if (!modal.open) modal.showModal();
+
 }
 
 
@@ -272,7 +715,9 @@ function previewOnly() {
 // ==========================================
 
 function boxClose() {
+
     modal.close();
+
 }
 
 
@@ -282,14 +727,13 @@ function boxClose() {
 
 function toggleLow() {
 
-    go(
-        location.hash === "#low-stock" ? 1 : 10
-    );
+    go(location.hash === "#low-stock" ? 1 : 10);
+
 }
 
 
 // ==========================================
-// SEARCH FUNCTIONALITY
+// SEARCH
 // ==========================================
 
 function filter(value) {
@@ -302,13 +746,60 @@ function filter(value) {
             .toLowerCase()
             .includes(value.toLowerCase());
 
-        if (!row.hidden) {
-            count++;
-        }
+        if (!row.hidden) count++;
+
     });
 
-    app.querySelector("#empty").hidden = count > 0;
+    const empty = app.querySelector("#empty");
+
+    if (empty) {
+
+        empty.hidden = count > 0;
+
+    }
+
 }
+
+
+// ==========================================
+// AUTHENTICATION STATE LISTENER
+// ==========================================
+
+supabase.auth.onAuthStateChange((event, session) => {
+
+    if (event === "SIGNED_OUT") {
+
+        ++authVersion;
+
+        showLogin();
+
+    }
+
+    if (
+        event === "SIGNED_IN" &&
+        currentUser &&
+        session?.user.id !== currentUser.id
+    ) {
+
+        setTimeout(restoreSession, 0);
+
+    }
+
+});
+
+
+// ==========================================
+// GLOBAL HTML EVENT HANDLERS
+// ==========================================
+
+window.go = go;
+window.showPage = showPage;
+window.logout = logout;
+window.edit = edit;
+window.previewOnly = previewOnly;
+window.boxClose = boxClose;
+window.toggleLow = toggleLow;
+window.filter = filter;
 
 
 // ==========================================
@@ -317,17 +808,4 @@ function filter(value) {
 
 window.addEventListener("hashchange", showPage);
 
-showPage();
-
-// ==========================================
-// GLOBAL FUNCTIONS FOR HTML EVENT HANDLERS
-// ==========================================
-
-window.go = go;
-window.showPage = showPage;
-window.overview = overview;
-window.edit = edit;
-window.previewOnly = previewOnly;
-window.boxClose = boxClose;
-window.toggleLow = toggleLow;
-window.filter = filter;
+restoreSession();
